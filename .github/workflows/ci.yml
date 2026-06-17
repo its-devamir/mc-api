@@ -21,20 +21,17 @@ jobs:
           coverage: none
 
       - name: Install dependencies
-        working-directory: api
         run: composer install --no-interaction --prefer-dist
 
       - name: Prepare environment
-        working-directory: api
         run: |
           cp .env.example .env
           php artisan key:generate
           touch database/database.sqlite
+          php artisan migrate --force
 
       - name: Run Pint
-        working-directory: api
         run: vendor/bin/pint --test
 
       - name: Run tests
-        working-directory: api
         run: php artisan test
