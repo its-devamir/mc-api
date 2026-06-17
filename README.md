@@ -4,7 +4,7 @@ Laravel 13 API for the Persian chemistry learning platform (milad_chem).
 
 ## Requirements
 
-- PHP 8.3+
+- PHP 8.4+
 - Composer
 - SQLite (local) or PostgreSQL (production)
 
