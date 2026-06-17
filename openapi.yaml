@@ -1,0 +1,1175 @@
+openapi: 3.1.0
+info:
+  title: milad_chem API
+  version: 1.0.0
+  description: Chemistry learning platform API. Users buy **topics** (seasons), not episodes.
+
+servers:
+  - url: http://localhost:8000/api/v1
+
+tags:
+  - name: Auth
+  - name: Catalog
+  - name: Student
+  - name: Orders
+  - name: Payments
+  - name: Admin
+
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+  /auth/otp/request:
+    post:
+      tags: [Auth]
+      summary: Send OTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone:
+                  type: string
+                  example: "09123456789"
+      responses:
+        "200":
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  expires_in:
+                    type: integer
+
+  /auth/otp/verify:
+    post:
+      tags: [Auth]
+      summary: Verify OTP, get token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, code]
+              properties:
+                phone:
+                  type: string
+                code:
+                  type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      security: [{ bearerAuth: [] }]
+      summary: Current user
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeResponse"
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      security: [{ bearerAuth: [] }]
+      summary: Logout
+      responses:
+        "204":
+          description: OK
+
+  /courses:
+    get:
+      tags: [Catalog]
+      summary: List courses
+      parameters:
+        - name: grade
+          in: query
+          schema:
+            $ref: "#/components/schemas/Grade"
+        - name: course_type
+          in: query
+          schema:
+            $ref: "#/components/schemas/CourseType"
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseListResponse"
+
+  /courses/{slug}:
+    get:
+      tags: [Catalog]
+      summary: Course detail
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      security: [{ bearerAuth: [] }, {}]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseDetail"
+
+  /booklets:
+    get:
+      tags: [Catalog]
+      summary: List booklets
+      parameters:
+        - name: grade
+          in: query
+          schema:
+            $ref: "#/components/schemas/Grade"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookletListResponse"
+
+  /booklets/{slug}:
+    get:
+      tags: [Catalog]
+      summary: Booklet detail
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      security: [{ bearerAuth: [] }, {}]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookletDetail"
+
+  /me/profile:
+    get:
+      tags: [Student]
+      security: [{ bearerAuth: [] }]
+      summary: Get profile
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudentProfile"
+    patch:
+      tags: [Student]
+      security: [{ bearerAuth: [] }]
+      summary: Update profile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StudentProfileUpdate"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudentProfile"
+
+  /me/courses:
+    get:
+      tags: [Student]
+      security: [{ bearerAuth: [] }]
+      summary: Courses user owns (grouped by course, with owned topics)
+      description: |
+        Returns courses where the user bought at least one topic.
+        Each course includes `owned_topics` with license_key and episodes.
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/OwnedCourse"
+
+  /me/purchases/booklets:
+    get:
+      tags: [Student]
+      security: [{ bearerAuth: [] }]
+      summary: Purchased booklets
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BookletPurchase"
+
+  /me/quizzes:
+    get:
+      tags: [Student]
+      security: [{ bearerAuth: [] }]
+      summary: Assigned active quizzes
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/StudentQuiz"
+
+  /orders:
+    post:
+      tags: [Orders]
+      security: [{ bearerAuth: [] }]
+      summary: Create order (server calculates price)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrderRequest"
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateOrderResponse"
+        "409":
+          description: Already owned
+
+  /orders/{id}:
+    get:
+      tags: [Orders]
+      security: [{ bearerAuth: [] }]
+      summary: Get order
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+
+  /orders/{id}/pay:
+    post:
+      tags: [Orders]
+      security: [{ bearerAuth: [] }]
+      summary: Get payment URL
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payment_url:
+                    type: string
+
+  /orders/{id}/sandbox/complete:
+    post:
+      tags: [Orders]
+      security: [{ bearerAuth: [] }]
+      summary: Sandbox payment result (PAYMENT_SANDBOX=true only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [success, failed, cancelled]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+
+  /payments/callback/zarinpal:
+    get:
+      tags: [Payments]
+      summary: Payment gateway callback
+      responses:
+        "302":
+          description: Redirect to frontend result page
+
+  /admin/dashboard/stats:
+    get:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      summary: Dashboard stats
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminStats"
+
+  /admin/courses:
+    get:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      summary: List courses
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseListResponse"
+    post:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      summary: Create course
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CourseDetailInput"
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseDetail"
+
+  /admin/courses/{slug}:
+    put:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      summary: Update course
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CourseDetailInput"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseDetail"
+    delete:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      summary: Delete course
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+
+  /admin/booklets:
+    get:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookletListResponse"
+    post:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BookletInput"
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookletDetail"
+
+  /admin/booklets/{slug}:
+    put:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BookletInput"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookletDetail"
+    delete:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+
+  /admin/booklets/{slug}/pdf:
+    post:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      summary: Upload PDF
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: OK
+
+  /admin/users:
+    get:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminUser"
+    post:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUserInput"
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUser"
+
+  /admin/users/{id}:
+    put:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUserInput"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUser"
+    delete:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Deleted
+
+  /admin/users/{userId}/messages:
+    get:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ChatMessage"
+    post:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                from:
+                  type: string
+                  enum: [teacher]
+                text:
+                  type: string
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                from:
+                  type: string
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatMessage"
+
+  /admin/quizzes:
+    get:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminQuiz"
+    post:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminQuizInput"
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminQuiz"
+
+  /admin/quizzes/{id}:
+    put:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminQuizInput"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminQuiz"
+    delete:
+      tags: [Admin]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Deleted
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+
+  schemas:
+    Grade:
+      type: string
+      enum: ["10", "11", "12"]
+
+    CourseType:
+      type: string
+      enum: [konkur, zero-to-hundred, jam-bandi, final-exam]
+
+    Episode:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        duration:
+          type: string
+        price_toman:
+          type: integer
+          description: Display only — user buys the topic, not single episodes
+
+    Topic:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        is_free:
+          type: boolean
+        price_toman:
+          type: integer
+          description: Purchase price for this topic
+        episodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Episode"
+        owned:
+          type: boolean
+          description: Present on course detail when authenticated
+
+    Course:
+      type: object
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+        short_title:
+          type: string
+        image:
+          type: string
+        grade:
+          $ref: "#/components/schemas/Grade"
+        course_type:
+          $ref: "#/components/schemas/CourseType"
+        rating:
+          type: number
+        duration:
+          type: string
+        description:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+
+    CourseDetail:
+      allOf:
+        - $ref: "#/components/schemas/Course"
+        - type: object
+          properties:
+            topics:
+              type: array
+              items:
+                $ref: "#/components/schemas/Topic"
+            intro_video_url:
+              type: string
+            extended_description:
+              type: string
+            learn_items:
+              type: array
+              items:
+                type: string
+            faqs:
+              type: array
+              items:
+                type: object
+                properties:
+                  question:
+                    type: string
+                  answer:
+                    type: string
+            instructor:
+              type: object
+              properties:
+                name:
+                  type: string
+                role:
+                  type: string
+                avatar:
+                  type: string
+            tags:
+              type: array
+              items:
+                type: string
+
+    CourseDetailInput:
+      $ref: "#/components/schemas/CourseDetail"
+
+    CourseListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Course"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    OwnedTopic:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        license_key:
+          type: string
+          example: SP-ABCD-123456
+        purchased_at:
+          type: string
+          format: date-time
+        episodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Episode"
+
+    OwnedCourse:
+      type: object
+      description: Course with at least one purchased topic
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+        image:
+          type: string
+        grade:
+          $ref: "#/components/schemas/Grade"
+        owned_topics:
+          type: array
+          items:
+            $ref: "#/components/schemas/OwnedTopic"
+
+    Booklet:
+      type: object
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+        image:
+          type: string
+        grade:
+          $ref: "#/components/schemas/Grade"
+        price_toman:
+          type: integer
+        description:
+          type: string
+        preview_images:
+          type: array
+          items:
+            type: string
+        updated_at:
+          type: string
+
+    BookletDetail:
+      allOf:
+        - $ref: "#/components/schemas/Booklet"
+        - type: object
+          properties:
+            download_url:
+              type: string
+              description: Only if purchased
+
+    BookletInput:
+      type: object
+      required: [slug, title, price_toman]
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+        image:
+          type: string
+        grade:
+          $ref: "#/components/schemas/Grade"
+        price_toman:
+          type: integer
+        description:
+          type: string
+
+    BookletListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Booklet"
+
+    BookletPurchase:
+      type: object
+      properties:
+        booklet_slug:
+          type: string
+        purchased_at:
+          type: string
+          format: date-time
+        download_url:
+          type: string
+
+    StudentProfile:
+      type: object
+      properties:
+        name:
+          type: string
+        grade:
+          $ref: "#/components/schemas/Grade"
+        school_name:
+          type: string
+
+    StudentProfileUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        grade:
+          $ref: "#/components/schemas/Grade"
+        school_name:
+          type: string
+
+    StudentQuiz:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        url:
+          type: string
+        start_at:
+          type: string
+        end_at:
+          type: string
+        status:
+          type: string
+          enum: [upcoming, active, ended]
+
+    CreateOrderRequest:
+      oneOf:
+        - type: object
+          required: [kind, course_slug, topic_ids]
+          properties:
+            kind:
+              type: string
+              enum: [course]
+            course_slug:
+              type: string
+            topic_ids:
+              type: array
+              minItems: 1
+              items:
+                type: string
+        - type: object
+          required: [kind, booklet_slug]
+          properties:
+            kind:
+              type: string
+              enum: [booklet]
+            booklet_slug:
+              type: string
+
+    Order:
+      type: object
+      properties:
+        id:
+          type: string
+          example: ORD-01JABC
+        kind:
+          type: string
+          enum: [course, booklet]
+        status:
+          type: string
+          enum: [pending, paid, failed, cancelled, expired]
+        amount_toman:
+          type: integer
+        course_slug:
+          type: string
+        booklet_slug:
+          type: string
+        topic_ids:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+        paid_at:
+          type: string
+
+    CreateOrderResponse:
+      type: object
+      properties:
+        order:
+          $ref: "#/components/schemas/Order"
+        payment_required:
+          type: boolean
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        user:
+          type: object
+          properties:
+            id:
+              type: string
+            phone:
+              type: string
+            name:
+              type: string
+            role:
+              type: string
+              enum: [student, admin]
+
+    MeResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        phone:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          enum: [student, admin]
+        profile:
+          $ref: "#/components/schemas/StudentProfile"
+
+    AdminStats:
+      type: object
+      properties:
+        courses_count:
+          type: integer
+        topics_count:
+          type: integer
+        episodes_count:
+          type: integer
+        users_count:
+          type: integer
+        revenue_toman:
+          type: integer
+
+    AdminUser:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        phone:
+          type: string
+        grade:
+          $ref: "#/components/schemas/Grade"
+        school_name:
+          type: string
+        role:
+          type: string
+        created_at:
+          type: string
+
+    AdminUserInput:
+      type: object
+      required: [name, phone]
+      properties:
+        name:
+          type: string
+        phone:
+          type: string
+        grade:
+          $ref: "#/components/schemas/Grade"
+        school_name:
+          type: string
+        role:
+          type: string
+
+    AdminQuiz:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        url:
+          type: string
+        start_at:
+          type: string
+        end_at:
+          type: string
+        allowed_user_ids:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+
+    AdminQuizInput:
+      type: object
+      required: [title, url, start_at, end_at, allowed_user_ids]
+      properties:
+        title:
+          type: string
+        url:
+          type: string
+        start_at:
+          type: string
+        end_at:
+          type: string
+        allowed_user_ids:
+          type: array
+          items:
+            type: string
+
+    ChatMessage:
+      type: object
+      properties:
+        id:
+          type: string
+        from:
+          type: string
+          enum: [teacher, student]
+        text:
+          type: string
+        file_name:
+          type: string
+        file_url:
+          type: string
+        created_at:
+          type: string
+
+    PaginationMeta:
+      type: object
+      properties:
+        current_page:
+          type: integer
+        per_page:
+          type: integer
+        total:
+          type: integer
+        last_page:
+          type: integer
